@@ -24,15 +24,29 @@ Public site: **https://wordswordsworms.org**
    Each forks its predecessor. **v7 is active.** v6 is kept runnable as the
    comparison baseline — treat it as read-only.
 
-2. **Git is CODE-ONLY.** The whole `data/` tree is ignored. Four servers racing
-   to push per-generation artifacts to one branch failed non-fast-forward and
-   bloated history with ~19M lines of JSON.
+2. **Git was made CODE-ONLY in July, and this host re-enabled data commits.**
+   Four servers racing to push per-generation artifacts to one branch failed
+   non-fast-forward and bloated history with ~19M lines of JSON. Since
+   2026-10-11 all four poetry processes run on ONE host (wormfarm2), which is
+   the only pusher to `main`, and an untracked `zz-git.conf` drop-in sets
+   `WORMLET_GIT_COMMIT=1`: each process commits + pushes its
+   `data/poetry-N/generations/` once per epoch. Board publishing has never
+   worked on this host (it wants an `embedder.json` the UMAP flasks don't
+   write), so these commits are the only off-box copy of generation data.
 
 3. **Do NOT `git rm` or `git reset` the `data/` files that are still tracked**
    from before that change. They exist *only on this disk* and are waiting on
    an off-disk backup. When the generation purge deletes one, leave the
-   deletion unstaged. There are ~215 unpushed data commits for the same reason
-   — do not "clean them up".
+   deletion unstaged.
+   **2026-12-06 history rewrite:** a failed-rollover loop (judge out of
+   credit) committed the same four `winner.json` files ~98k times on
+   origin/main and ~196k more locally. `main` was rebuilt and force-pushed
+   keeping every commit that changed anything else (incl. the three purge
+   commits inside the junk range), so the new tip differs from the old only
+   in four winner.json timestamps. Both old tips are in
+   `~/hamlet-junk-backup.bundle` (refs in `~/hamlet-junk-refs.txt`). Any other
+   clone must `git fetch && git reset --hard origin/main`. No unpushed data
+   commits remained — all real ones had already reached origin.
 
 4. **There is no pytest in the venv.** Run tests with (from `v7/`):
    ```
