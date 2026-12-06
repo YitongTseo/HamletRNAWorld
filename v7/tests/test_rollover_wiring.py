@@ -212,3 +212,54 @@ if __name__ == "__main__":
             failed += 1
     print(f"\n{passed} passed, {failed} failed")
     sys.exit(0 if failed == 0 else 1)
+
+
+def test_failed_rollover_records_nothing():
+    """2026-12-06: when EVERY flask's rollover raises (judge down), the epoch
+    did not happen — no winner.json rewrite, no board publish, no git commit,
+    no purge, no embedder step. The old fall-through committed the previous
+    epoch's winner once per ~12 s retry (~300k junk commits)."""
+    import os
+    import tempfile
+    import server.app as A
+    import server.generations as GM
+    import server.gardener as gardener
+
+    class _State:
+        generation = 192
+
+    class _Flask:
+        name = "flask_1"
+        worms = []
+        state = _State()
+
+    calls = []
+
+    def _raise(*a, **k):
+        raise RuntimeError("judge produced zero scored windows")
+
+    with tempfile.TemporaryDirectory() as td:
+        saved = (A.FLASKS, A.run_generation_rollover, GM.GENERATIONS_ROOT,
+                 GM._git_commit, gardener.maybe_write_meta_log,
+                 A._step_flask_embedder, A._respawn_flask,
+                 os.environ.get("WORMLET_GIT_COMMIT"))
+        try:
+            A.FLASKS = [_Flask()]
+            A.run_generation_rollover = _raise
+            GM.GENERATIONS_ROOT = Path(td)
+            GM._git_commit = lambda *a, **k: calls.append("commit") or True
+            gardener.maybe_write_meta_log = lambda **k: calls.append("gardener")
+            A._step_flask_embedder = lambda f: calls.append("embedder")
+            A._respawn_flask = lambda f, w: calls.append("respawn")
+            os.environ["WORMLET_GIT_COMMIT"] = "1"
+            A._run_all_flask_rollovers_sync()
+            assert calls == [], calls
+            assert not any(Path(td).rglob("winner.json"))
+        finally:
+            (A.FLASKS, A.run_generation_rollover, GM.GENERATIONS_ROOT,
+             GM._git_commit, gardener.maybe_write_meta_log,
+             A._step_flask_embedder, A._respawn_flask, gc) = saved
+            if gc is None:
+                os.environ.pop("WORMLET_GIT_COMMIT", None)
+            else:
+                os.environ["WORMLET_GIT_COMMIT"] = gc

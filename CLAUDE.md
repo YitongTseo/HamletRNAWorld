@@ -155,6 +155,18 @@ the unit's environment, not just the code, before comparing flasks.
   the mask mid-lineage cannot cause a length mismatch, and elites carry their
   own frozen half rather than the parent's. `all` returns None, not an all-True
   mask, so the default path is byte-identical to before it existed.
+- **The judge is LOCAL since 2026-12-06** (`judge.conf` drop-in,
+  `WORMLET_JUDGE_BACKEND=local`, `server/local_judge.py`). The Anthropic
+  credit ran out ~2026-11-10; every rollover after that aborted on the
+  all-zero guard and evolution silently stopped on all four units for ~4
+  weeks (poetry-1/3 at gen 192). The local judge scores EVERY window by
+  corpus POS-trigram fit (coherence) and adjacent-word semantic relatedness
+  (stored in the `emotional` field). It is not a Haiku proxy: against 58,921
+  Haiku-rated windows no mechanical feature reached |rho| 0.1. **Fitness
+  before and after the switch is two different critics.** The meta-gardener
+  is off (`WORMLET_GARDENER=0`). Also fixed: a rollover in which no flask
+  succeeded used to re-commit the previous epoch's winner on every ~12 s
+  retry — ~98k junk "epoch NNNN" commits reached origin/main.
 - **One judge, always** (`WORMLET_JUDGE_BACKEND=anthropic`, no fallback). The
   qwen-primary/Haiku-fallback pair spliced the lineage across two critics every
   time the gaming PC slept. qwen is not the better judge — measured elite

@@ -27,6 +27,7 @@ sudo systemctl daemon-reload
 | drop-in | on | why |
 |---|---|---|
 | `board.conf` | 1–4 | `WORMLET_GIT_COMMIT=0` + board publishing to `/home/web/board_publish`. **Overrides `WORMLET_GIT_COMMIT=1` in the base unit** — git is code-only now, so the base unit's value is stale. |
+| `judge.conf` | 1–4 | `WORMLET_JUDGE_BACKEND=local` + `WORMLET_GARDENER=0` (2026-12-06): key-free grammar+semantic judge after the API credit ran out. A different critic — fitness is not comparable across the switch. |
 | `sigma-scheme.conf` | 1–4 | `vs_elite` on 1–3, `sigma_anneal` on 4 (standing comparison from the Exp-2 σ A/B). |
 | `ui.conf` | 1–4 | `WORMLET_UI=classic`. Either UI is still reachable per-request with `?ui=`. |
 | `lifelike.conf` | **1–3 only** | Plasticity + hunger + habituation. **poetry-4 is deliberately the stock control arm — do not add this there** without recording why, or the comparison is lost. |

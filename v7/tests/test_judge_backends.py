@@ -328,3 +328,54 @@ def test_openai_bad_response_shape_raises():
     finally:
         judge._http_post_json = real_post
         _restore_env(old)
+
+
+# --- local (key-free) backend, 2026-12-06 ----------------------------------
+
+def test_local_backend_needs_no_key_and_scores_every_window():
+    old = _swap_env(WORMLET_JUDGE_BACKEND="local", WORMLET_JUDGE_MODEL=None,
+                    WORMLET_JUDGE_FALLBACK=None, ANTHROPIC_API_KEY=None)
+    try:
+        def boom(*a, **k):
+            raise AssertionError("local backend must never touch the network")
+        orig_a, orig_o = judge._complete_anthropic, judge._complete_openai
+        judge._complete_anthropic = judge._complete_openai = boom
+        try:
+            toks = ("the king is dead and the queen doth weep for him . "
+                    "o my prophetic soul my uncle ! the time is out of joint").split()
+            toks = toks * 3                      # 75 tokens -> 5 windows
+            out = judge.judge_poem(toks, worm_name="Alice", seed=1)
+        finally:
+            judge._complete_anthropic, judge._complete_openai = orig_a, orig_o
+        assert len(out) == len(judge.make_windows(toks)) == 5   # no sampling
+        for w in out:
+            assert 1 <= w.emotional <= 100 and 1 <= w.coherence <= 100
+        assert judge.judge_description() == "local:grammar-semantic-v1"
+    finally:
+        _restore_env(old)
+
+
+def test_local_judge_is_deterministic():
+    from server import local_judge
+    toks = "to be or not to be that is the question".split()
+    assert local_judge.score_window(toks) == local_judge.score_window(toks)
+
+
+def test_local_grammar_prefers_grammar_and_punishes_loops():
+    from server import local_judge
+    good = "the king doth wake tonight and takes his rouse".split()
+    salad = "the the of and . , to of the and a of".split()
+    loop = "the king the king the king the king".split()
+    g_good = local_judge.grammar_score(good)
+    assert g_good > local_judge.grammar_score(salad)
+    assert g_good > local_judge.grammar_score(loop)
+
+
+def test_local_semantic_rewards_related_neighbours():
+    from server import local_judge, pos_scorers
+    if not pos_scorers._load_sem_vectors():
+        return  # nomic cache absent on this host; semantic axis is silent
+    related = "king queen crown throne".split()
+    unrelated = "king spade cheese window".split()
+    assert (local_judge.semantic_score(related)
+            > local_judge.semantic_score(unrelated))

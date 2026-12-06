@@ -80,6 +80,16 @@ MAX_OUTPUT_TOKENS = 8192  # 210 sampled windows × ~8 tokens output + buffer
 #   WORMLET_JUDGE_API_KEY   optional bearer token, openai backend only
 #   WORMLET_JUDGE_TIMEOUT_S HTTP timeout, default 300 — a 4B model scoring ~40
 #                           windows on consumer hardware can take minutes
+#   * "local" (2026-12-06) — NO model at all: server/local_judge.py scores
+#     each window mechanically (coherence = corpus POS-trigram fit, i.e.
+#     grammatical eating; `emotional` = semantic relatedness of adjacent
+#     words). Free, deterministic, needs no key and no network. Built when the
+#     Anthropic credit ran out and every rollover since 2026-11-10 aborted on
+#     the all-zero guard. It is a DIFFERENT OBJECTIVE, not a Haiku proxy (no
+#     feature reached |rho| 0.1 against 58,921 Haiku-rated windows — see
+#     local_judge's docstring), and because it costs nothing it scores EVERY
+#     window rather than a sample. Not valid as a fallback: a fallback splices
+#     two critics into one lineage, and this one isn't even rating poetry.
 
 
 def _judge_backend() -> str:
@@ -99,6 +109,9 @@ def _judge_fallback() -> str | None:
 
 def _judge_model(backend: str | None = None) -> str:
     backend = backend or _judge_backend()
+    if backend == "local":
+        from server.local_judge import VERSION
+        return VERSION
     if backend == "anthropic":
         # WORMLET_JUDGE_MODEL doubles as the anthropic override, but ONLY if
         # it names a claude model — when anthropic runs as the FALLBACK the
@@ -353,6 +366,15 @@ def judge_poem(tokens: list[str], worm_name: str,
     windows = make_windows(tokens)
     if not windows:
         return []
+    if _judge_backend() == "local":
+        # Free and deterministic: score every window, no sampling noise.
+        from server.local_judge import score_window
+        out_local: list[ScoredWindow] = []
+        for idx, toks in windows:
+            e, c = score_window(toks, corpus)
+            out_local.append(ScoredWindow(idx=idx, tokens=toks,
+                                          emotional=e, coherence=c))
+        return out_local
     sampled = sample_windows(windows, seed=seed)
     if not sampled:
         return []
@@ -377,7 +399,8 @@ def judge_poem(tokens: list[str], worm_name: str,
                 text = _complete_openai(user_prompt, corpus)
             else:
                 raise RuntimeError(
-                    f"unknown judge backend {be!r} — use 'anthropic' or 'openai'"
+                    f"unknown judge backend {be!r} — use 'anthropic', 'openai' "
+                    f"or 'local' (and 'local' only as the primary)"
                 )
             if be != backends[0]:
                 print(f"[JUDGE] primary backend failed; scored {worm_name} via "

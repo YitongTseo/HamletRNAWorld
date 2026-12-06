@@ -691,6 +691,20 @@ def _run_all_flask_rollovers_sync() -> None:
         except Exception:
             LOG.exception("flask %s rollover raised; continuing", flask.name)
 
+    # Nothing rolled over (e.g. the judge is down and every flask hit the
+    # all-zero guard): there is no new epoch, so there is nothing to record.
+    # Before 2026-12-06 this fell through and re-wrote the PREVIOUS epoch's
+    # winner.json with a fresh timestamp, re-published it and git-committed it
+    # — once per retry, every ~12 s per process. When the Anthropic credit ran
+    # out (2026-11-10) that produced ~98k identical "epoch 0192" commits on
+    # origin/main and ~196k more locally before a stale index.lock happened to
+    # stop it. Also skips the embedder step, which would otherwise hill-climb
+    # on the stale fitness of a generation it already stepped on.
+    if not new_weights_by_flask:
+        LOG.warning("no flask rolled over; skipping gardener/winner/publish/"
+                    "commit/purge until the next corpus exhaustion retries")
+        return
+
     # Meta-gardener observes all flasks at once and writes one log per
     # epoch (after all six flasks have rolled over).
     try:
